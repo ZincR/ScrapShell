@@ -1,0 +1,527 @@
+% Scrap Shells: first draft (6.8410, due 2026-11-24 8pm).
+% Built from the course template (68410_project_template.tex in ../paper_template.zip).
+% Build: latexmk -pdf scrapshells.tex   (see README.md)
+
+\documentclass{68410publ}
+\usepackage{68410}
+
+\SpecialIssuePaper
+\electronicVersion
+\ifpdf \usepackage[pdftex]{graphicx} \pdfcompresslevel=9
+\else \usepackage[dvips]{graphicx} \fi
+
+\PrintedOrElectronic
+
+\usepackage{t1enc,dfadobe}
+\usepackage{egweblnk}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+
+% ---- Draft macros: set \drafttrue to \draftfalse to hide every note --------------------------
+\newif\ifdraft \drafttrue
+\ifdraft
+  \newcommand{\todo}[1]{{\color{red!75!black}\textsf{\footnotesize[TODO: #1]}}}
+  \newcommand{\pending}[1]{{\color{blue!60!black}\textsf{\footnotesize[PENDING: #1]}}}
+\else
+  \newcommand{\todo}[1]{}
+  \newcommand{\pending}[1]{}
+\fi
+
+% ---- Notation ----------------------------------------------------------------------------------
+\newcommand{\kt}{\tilde\kappa}
+\newcommand{\kz}{\kappa_0}
+\newcommand{\etaf}{\eta_f}
+\newcommand{\hexc}{c_{\mathrm{hex}}}
+
+\title[Scrap Shells]{Scrap Shells: Planar Hexagonal Shells from a Stock of Irregular Offcuts}
+
+\author[N.\ Zhang]
+       {Ning Zhang
+        \\
+         Massachusetts Institute of Technology
+       }
+
+\begin{document}
+
+\teaser{
+ \centering
+ \includegraphics[width=\linewidth]{figures/hero}
+ \caption{One run from scrap to shell on the Metro shell. (a) The 224 scraps that the assignment
+   selects from a stock of 4000, to scale and coloured by shape family. (b) A smoothed size field:
+   the target panel area on each face of the surface, which sets PH-CPF's per-face cap. (c) A
+   sample of panels (dark) placed inside their assigned scraps. (d) The resulting shell of 224
+   planar panels (all within 0.80\% planarity), each coloured by the family of the scrap it is cut
+   from. Every panel fits its own scrap, using 68\% of the scraps' area.}
+ \label{fig:teaser}
+}
+
+\maketitle
+
+\begin{abstract}
+Scrap Shells asks whether a stock of irregular flat offcuts can be assembled into a shell that
+approximates a target surface, by adapting a planar-panel meshing method so that the stock informs
+the panel layout. We build on PH-CPF, a planar hexagonal meshing method whose per-face sizing metric
+encodes each panel's \emph{footprint}, the region over which a flat panel stays close to the
+surface. We reproduce PH-CPF on macOS (six of its eight models at 1\% planarity), and show with a
+footprint model, which predicts its panel counts within 6\%, that a single global area cap rather
+than curvature sets the panel size on 65--100\% of each surface. Replacing it with a smoothed
+per-face cap lets panel size vary over the surface. On the Metro shell and a benchmark stock of 4000
+scraps, an exact fit test and assignment place every baseline panel in its own scrap; a smoothed
+per-face cap halves the number of pieces with every panel still fitting, whereas uniformly enlarged
+panels fit only 20\%. Driving the cap directly from the stock is in progress.
+\end{abstract}
+
+% =================================================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Every cut leaves an offcut. Plywood, steel plate, glass and stone are cut into the parts a design
+calls for, and what remains of each sheet is an irregular piece, too small or oddly shaped for the
+next part, that is usually downcycled or discarded. To enable architectural reuse, we ask whether a
+stock of such irregular flat pieces can be used to build a new discretized shell that approximates
+a target surface. Curved roofs and fa\c{c}ades are already built from planar panels, and
+architectural geometry studies how to approximate a surface by planar
+faces~\cite{pottmann2015architectural}; planar hexagonal meshes are especially attractive, since only
+three panels meet at each node and the panels adapt their shape to the
+curvature~\cite{wang2008hexagonal,pluta2021phcpf}. Yet these methods design panels purely from the
+surface, while recent reuse methods work from an explicit inventory but on fixed
+layouts~\cite{baas2025reuse,favilli2025gridshells,aljabri2026upcycling}. We combine both:
+surface-driven planar hexagonal meshing, adjusted so that panels fit the available flat offcuts.
+
+Given a target surface and flat offcuts, our planar panel layout aims to meet three core objectives.
+\textbf{Fit}: every panel fits inside the offcut it is assigned to. \textbf{Geometry}: panels
+approximate the target surface in distance and curvature alignment. \textbf{No gaps}: neighbouring
+panels share edges to form a closed, manifold surface. Beyond these, we want to use as few pieces as
+possible and to minimize the waste left on each offcut.
+
+Our working hypothesis is that \emph{the surface sets the footprint, and the stock sets the
+polygonal fill}. A footprint is the region around a point where the tangent plane stays within a
+tolerance of the surface. PH-CPF~\cite{pluta2021phcpf} already computes it: its per-face sizing
+metric is an ellipse that is exactly this footprint. We find that a single global area cap, not the
+curvature, sets the footprint on most of every surface, so a per-face cap is where the stock can
+enter, while PH-CPF keeps guaranteeing planarity and a closed mesh. Our first experiments sharpen
+the question: at PH-CPF's own panel size, every panel of the Metro shell already fits a scrap of our
+stock, but the stock caps how large panels can grow. The question is therefore not whether a layout
+fits, but how few pieces it can use.
+
+\paragraph*{Contributions.}
+\begin{itemize}
+  \item A formulation of stock-constrained planar panelization (\S\ref{sec:problem}).
+  \item A reproduction of PH-CPF on macOS, reaching 1\% planarity on six of its eight
+        models (\S\ref{sec:baseline}, \S\ref{sec:res-baseline}).
+  \item A footprint model that predicts PH-CPF's panel counts within 6\%, and a smoothed per-face
+        cap that varies panel size while keeping the mesh closed and planar
+        (\S\ref{sec:footprint}, \S\ref{sec:res-hook}).
+  \item A benchmark stock of 4000 scraps, an exact fit test and assignment, and first results on
+        Metro: half the pieces, every panel fitting (\S\ref{sec:stock}, \S\ref{sec:res-fit}).
+\end{itemize}
+
+% =================================================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph*{Surface-driven: planar hexagonal meshes.}
+Planar hexagonal meshes need only three panels per node, but their panels must change shape with
+curvature: convex on elliptic regions, elongated bricks on
+parabolic regions and bow-ties on hyperbolic ones. Intersecting the tangent planes of a triangle
+mesh gives planar panels~\cite{troche2008planar,wang2008hexagonal}: each panel is a tangent plane,
+and edges lie where neighbours intersect, so flat panels close the shell with no gaps; Zimmer et
+al.~\cite{zimmer2012tpi} optimize these planes variationally, and Li et al.~\cite{li2015planarhex}
+target architectural requirements. PH-CPF~\cite{pluta2021phcpf} instead designs a direction field
+whose integrated grid dualizes into planarizable hexagons, with principal curvatures setting each
+hexagon's shape and one global scale $\eta$ setting its size. Both families design panels purely from
+the surface.
+
+\paragraph*{Field-guided parameterization.}
+PH-CPF follows the pipeline surveyed by Vaxman et al.~\cite{vaxman2016directional}: design a
+directional field, cut the surface through its singularities, integrate with integer constraints
+across the cuts~\cite{bommes2009miq,nieser2012hexagonal}, and extract isolines. Integer rounding
+fails when the field is far from integrable~\cite{diamanti2015integrable}; we observe this on two
+reference models and when the panel size varies roughly over the surface (\S\ref{sec:res-hook}).
+
+\paragraph*{Stock-driven: design from an inventory.}
+Recent work designs from an explicit inventory: reused curved surfaces of discarded objects,
+matched to target regions by partial registration and a graph cut~\cite{baas2025reuse}; grid shells
+from beams salvaged in fixed lengths, assigned to edges before the shape is
+optimized~\cite{favilli2025gridshells}; and existing panels reassigned onto a fixed
+tessellation~\cite{aljabri2026upcycling}. Structural engineering assigns reclaimed bars to truss
+members~\cite{brutting2019truss}, and zero-waste furniture design couples a design with the layout
+of its parts on stock sheets~\cite{koo2017zerowaste}. Rationalization, by contrast, limits the number
+of distinct parts, such as reusable molds~\cite{eigensatz2010paneling} or congruent
+tiles~\cite{fu2010kset,singh2010triangle}, where the part types are an output rather than a fixed
+input. None of these methods lets a pile of flat offcuts decide the layout; Scrap Shells lets the
+stock shape the panel layout itself.
+
+\paragraph*{Nesting and assignment.}
+The cutting-stock problem~\cite{gilmore1961cutting} and its irregular 2D form,
+nesting~\cite{bennell2008nesting}, place given parts in sheets, typically through Minkowski sums;
+leather nesting into irregular hides~\cite{heistermann1995leather} is the closest analogue to our
+stock. We cut one panel per scrap, so placement reduces to a containment test and the global choice
+to a bipartite assignment~\cite{kuhn1955hungarian}. Matching stock to targets can be posed as
+optimal transport~\cite{peyre2019computational}, which we will use to turn the stock into a size
+field.
+
+% =================================================================================================
+\section{Problem Statement}
+\label{sec:problem}
+
+The input is a triangle mesh $M$ of the target surface and a stock $\mathcal S = \{S_1,\dots,S_m\}$
+of simple polygons in the plane, both in physical units. The output is a polygon mesh
+$P = \{P_1,\dots,P_n\}$ with planar faces, an injective assignment
+$\pi:\{1,\dots,n\}\to\{1,\dots,m\}$ of panels to scraps, and for each panel a rigid motion $T_i$ of
+the plane that places the flattened panel $\bar P_i$ inside its scrap:
+\begin{align}
+  &\text{Fit:} && T_i(\bar P_i) \subseteq S_{\pi(i)} \quad \forall i, \label{eq:fit}\\
+  &\text{Geometry:} && \operatorname{pl}(P_i) \le 1\%, \;\; \operatorname{dist}(P_i, M) \text{ small} \quad \forall i, \label{eq:geom}\\
+  &\text{No gaps:} && P \text{ is a manifold polygon mesh that covers } M, \label{eq:nogaps}
+\end{align}
+where $\operatorname{pl}$ is PH-CPF's planarity measure~\eqref{eq:planarity}, the distance is
+reported relative to the bounding-box diagonal, and curvature alignment comes from PH-CPF's field.
+Among layouts that meet \eqref{eq:fit}--\eqref{eq:nogaps} we prefer fewer pieces and higher
+utilization $\sum_i |\bar P_i| / \sum_i |S_{\pi(i)}|$. We assume flat, isotropic sheets, so panels
+may rotate freely, and one panel per scrap. \todo{reflections, kerf, grain}
+
+\paragraph*{The surface bounds the panel size.} At a point with principal curvatures
+$\kappa_1,\kappa_2$, the surface leaves its tangent plane by about $\tfrac12\kappa_i x^2$ at distance
+$x$ along direction $i$. A flat panel within a tolerance $\varepsilon$ of the surface therefore
+extends about $\sqrt{2\varepsilon/|\kappa_i|}$ in each principal direction, and its footprint is
+unbounded only in flat directions. The stock bounds panel size too: no panel can be larger than
+what its scrap holds. Because neighbouring panels share edges \eqref{eq:nogaps}, sizes cannot be
+chosen face by face. A necessary condition, of Hall type, is that for every size $a$ at least as
+many scraps hold a panel of size $a$ as the layout has panels of size at least $a$; layouts of large
+panels violate it even when the stock holds many times the surface's area (\S\ref{sec:res-fit}).
+
+% =================================================================================================
+\section{Technical Approach}
+\label{sec:approach}
+
+\begin{table}[t]
+\centering
+\caption{The pipeline of our proposal and what implements each step now.}
+\label{tab:pipeline}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+Step & Proposal & Now \\
+\midrule
+Seed      & power diagrams~\cite{aurenhammer1998minkowski} & per-face cap $\eta_f$ (\S\ref{sec:footprint}); from the stock by OT: pending \\
+Match     & optimal transport & fit test + assignment (\S\ref{sec:stock}) \\
+Grow      & centroidal Voronoi~\cite{du1999cvt}, geodesics~\cite{crane2013heat} & PH-CPF field and parameterization \\
+Intersect & tangent planes~\cite{zimmer2012tpi} & PH-CPF dual and planarization \\
+Check     & reseed, rematch & shrink $\eta_f$ where panels miss: pending \\
+Cut       & 2D nesting & placement from the fit test \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Our proposal planned to seed one region per scrap, match regions to scraps, grow them, and close the
+shell by tangent plane intersection. We instead build every step on our PH-CPF reproduction
+(Table~\ref{tab:pipeline}). The dual of PH-CPF's isoline mesh is closed by construction, which
+removes coverage, the main risk the proposal named; optimal transport keeps its role in seeding and
+matching; and a full run takes 7--20\,s, so a fit-and-resize loop costs minutes.
+
+\subsection{Baseline: PH-CPF}
+\label{sec:baseline}
+
+PH-CPF~\cite{pluta2021phcpf} optimizes a frame field on the input mesh, integrates it into a
+triangular grid, and takes the dual, whose faces are hexagons.
+
+\paragraph*{Curvature.} The shape operator $S_f$ on each face fixes the shape of a flat panel there
+(a convex hexagon on dome-like regions, a bow-tie on saddles, a brick on cylinder-like regions) and
+its maximum size, through a metric in the principal frame,
+\begin{equation}
+  g_f = \operatorname{diag}\!\left(\frac{\kt_1}{\delta}, \frac{\kt_2}{\delta}\right),\qquad
+  \kt_i = \sqrt{\kappa_i^2 + \kz^2},\qquad \kz = \frac{\delta}{\eta},
+  \label{eq:metric}
+\end{equation}
+where $\delta$ is 0.5\% of the bounding-box diagonal (bbd) and $\eta$ the maximum panel area, 0.2\%
+of the surface area. The floor $\kz$ keeps the metric non-degenerate where a curvature vanishes.
+
+\paragraph*{Coordinate power field.} Two tangent vectors per triangle, $U_f$ and $V_f$, set the
+direction and spacing of the grid. Levenberg--Marquardt minimizes a weighted sum of least-squares
+energies for smoothness, continuity, sizing, conjugacy, orthogonality, alignment and injectivity.
+\emph{Continuity} asks neighbouring triangles to agree on the grid, comparing each shared edge's
+lattice coordinates through their sixth powers to remove the $60^\circ$ ambiguity. \emph{Sizing}
+asks the lattice to fill the metric's unit ellipse,
+\begin{equation}
+  U_f^\top g_f U_f = V_f^\top g_f V_f = 1 ,
+  \label{eq:sizing}
+\end{equation}
+and \emph{conjugacy}, $U_f^\top S_f V_f = 0$, makes the dual hexagons planarizable. The other terms
+keep the field smooth, near-orthogonal, aligned with the curvature and injective.
+
+\paragraph*{Seamless parameterization.} The mesh is cut open at the singularities, the points
+where the grid cannot be regular, and grid coordinates $h$ solve a Poisson problem,
+\begin{equation}
+  \min_{x}\; \sum_f |f|\, \big\| \nabla h_f(x) - u_f \big\|^2
+  \quad\text{s.t.}\quad C x = 0,\;\; x_I \in \mathbb Z^{|I|},
+  \label{eq:poisson}
+\end{equation}
+with target gradients $u_f$ from $(U_f, V_f)$ and seamless constraints $Cx = 0$. The offsets across
+cuts and the values at singular vertices, $x_I$, are snapped to whole numbers one at a time without
+flipping any triangle; if this fails, the field is recomputed with a doubled continuity weight.
+
+\paragraph*{Meshing and dualization.} Integer isolines of the coordinates form a triangle mesh, and
+each interior vertex becomes a panel through the centroids of its triangles. The dual of a triangle
+mesh is closed, which is why we inherit No gaps.
+
+\paragraph*{Planarization.} Vertices $x_v$ and a normal $n_p$ per panel move to minimize
+\begin{equation}
+  \lambda_p \sum_p \sum_{(u,v)\in p} \Big\langle \tfrac{n_p}{\|n_p\|},\, x_v - x_u \Big\rangle^2
+  + \lambda_d \sum_v \| x_v - c(x_v) \|^2 + \dots,
+  \label{eq:planarize}
+\end{equation}
+with $c(x_v)$ the closest point on $M$, doubling $\lambda_p$ per pass until every panel is flat to
+within 1\% of PH-CPF's measure (paper Eq.~29): for each four consecutive vertices $v_k,\dots,v_{k+3}$
+of a $d$-gon, with $n_k$ the unit normal of the diagonals and $\bar d_k$ their mean length,
+\begin{equation}
+  \operatorname{pl}(P) = 100\,\Big(\tfrac{1}{d}\textstyle\sum_{k}
+  \big(\langle n_k, v_{k+1} - v_k\rangle / \bar d_k\big)^2\Big)^{1/2} \;\%.
+  \label{eq:planarity}
+\end{equation}
+
+\subsection{Implementation}
+\label{sec:repro}
+
+The official release runs only on Windows: everything after the field optimization is closed-source
+executables. We kept the official MATLAB code (curvature, field optimization, matching and integer
+rounding, with the official parameters) and rebuilt the rest natively on macOS: cutting, the Poisson
+system and meshing in C++ on the Directional library~\cite{vaxman2016directional}, and dualization
+and planarization in MATLAB. Two fixes were needed. Directional's mesher broke meshing when a grid
+line ran exactly along a mesh edge. And in our planarizer only the direction of each panel's normal
+counts \eqref{eq:planarize}, so the solver cannot shrink a normal to zero instead of flattening the
+panel. Code, data and an interactive viewer of every stage are at
+\url{github.com/ZincR/ScrapShell}.
+
+\subsection{Footprints and a per-face cap}
+\label{sec:footprint}
+
+The unit ellipse of $g_f$ has semi-axes $a_i = \sqrt{\delta/\kt_i}$. At $x = a_i$ the surface has
+left its tangent plane by $\tfrac12\kappa_i a_i^2 \le \delta/2$, so the ellipse is the footprint of
+\S\ref{sec:problem} with $\varepsilon = \delta/2$; where a curvature vanishes, the floor $\kz$
+limits it to about $\sqrt\eta$. We model PH-CPF's panel on face $f$ as a regular hexagon of
+circumradius $k$ in $g_f$, with area
+\begin{equation}
+  A_f = \hexc\, k^2\, a_1 a_2 = \frac{\hexc\, k^2\, \delta}{\sqrt{\kt_1 \kt_2}}, \qquad
+  \hexc = \tfrac{3\sqrt3}{2},
+  \label{eq:panelarea}
+\end{equation}
+and predict the panel count as $N \approx \sum_f |f| / A_f$. A face is \emph{capped} when
+$\min_i |\kappa_i| < \kz$: there $\eta$, not the curvature, sets the long axis.
+
+To vary panel size, each face gets its own cap, $\kappa_{0,f} = \delta/\etaf$ in \eqref{eq:metric}.
+With $\delta$ unchanged, a panel can become smaller than its curvature allows, never larger; in
+PH-CPF this is a two-line change, and a constant $\eta_f$ reproduces the original exactly. We set
+$\eta_f$ from a target panel area $A^*_f$: solving \eqref{eq:panelarea} gives a quadratic in
+$\kappa_{0,f}^2$,
+\begin{equation}
+  \kappa_{0,f}^2 = \tfrac12\Big(\sqrt{(\kappa_1^2 - \kappa_2^2)^2 + 4C_f^4} - \kappa_1^2 - \kappa_2^2\Big),
+  \quad C_f = \frac{\hexc k^2 \delta}{A^*_f},
+  \label{eq:epsroot}
+\end{equation}
+and an optional bound on the footprint's aspect ratio is also closed form. Before converting, we
+smooth $\log A^*_f$ with Laplacian steps over the face adjacency, so that the metric follows the
+smooth target rather than the noisy per-face curvature estimate (\S\ref{sec:res-hook}).
+
+\subsection{Stock, fit test and assignment}
+\label{sec:stock}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/stock}
+\caption{The benchmark stock: 10 scraps per family from smallest to largest, and each model's median
+baseline panel (grey), to scale at a 15\,m span.}
+\label{fig:stock}
+\end{figure}
+
+We evaluate on a synthetic deposit of 4000 scraps (Figure~\ref{fig:stock}): 1000 each of
+\emph{remnants} of sheets after parts were cut out, \emph{shards} (random Voronoi cells), irregular
+\emph{blobs}, and \emph{boards}, sharing one lognormal size distribution ($\sqrt{\text{area}}$ median
+0.5\,m), with slivers, needles and narrow features rejected. Models are scaled to a 15\,m
+bounding-box diagonal ($\delta = 75$\,mm), so the deposit holds 4--16 times each model's area.
+
+Each planarized panel is flattened onto its best-fit plane and measured from a reference point
+inside it. Rotated by $R_\theta$, panel $\bar P$ fits scrap $S$ if some translation $t$ puts
+$R_\theta\bar P + t$ inside $S$. Since the panel is connected and contains its reference point, this
+holds exactly when $t \in S$ and the panel does not touch the scrap's outline $\partial S$. The panel
+touches an outline edge $[a,b]$ exactly when $t$ lies in the Minkowski sum $[a,b] \oplus
+(-R_\theta\bar P)$, the region swept by the reflected panel sliding along the edge; for a convex panel
+this is the convex hull of its two end copies. The feasible translations are therefore
+\begin{equation}
+  F_\theta = S \setminus \bigcup_{[a,b]\subset\partial S}\,\bigcup_{Q}\,
+  \operatorname{conv}\big((a - R_\theta Q) \cup (b - R_\theta Q)\big),
+  \label{eq:innerfit}
+\end{equation}
+where $Q$ ranges over the panel itself if it is convex, or the triangles of a non-convex bow-tie
+panel. This set, the inner-fit polygon of nesting~\cite{bennell2008nesting}, is exact over all
+translations. We sample 36 rotations and accept the pair if some $F_\theta$ has positive area,
+recording one of its points as the cut position. Cheap bounds decide most pairs first: a scrap
+smaller than the panel in area, inradius, circumradius or minimum width cannot hold it, and one
+whose inscribed circle holds the panel's enclosing circle always can. Panels are then
+assigned one per scrap by a linear assignment whose cost is the waste $|S_j| - |\bar P_i|$, with
+non-fitting pairs costing more than any fitting assignment, so it first fits as many panels as
+possible and then wastes as little as it can.
+
+\pending{Remaining: per-scrap capacities, a size field by one-dimensional optimal transport from
+the stock onto the surface, and a feedback loop that shrinks $\eta_f$ where panels fit nowhere.}
+
+% =================================================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Baseline reproduction}
+\label{sec:res-baseline}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[b]{0.49\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/ck_metro_s2}\\{\footnotesize (a) curvature regions}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.49\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/ck_metro_s4}\\{\footnotesize (b) field and singularities}
+\end{minipage}\\[3pt]
+\begin{minipage}[b]{0.49\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/ck_metro_s7}\\{\footnotesize (c) hex dual, before planarization}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.49\linewidth}\centering
+  \includegraphics[width=\linewidth]{figures/ck_metro_s8}\\{\footnotesize (d) after planarization}
+\end{minipage}
+\caption{The pipeline on Metro, the paper's architectural example. (a) Elliptic (blue), parabolic
+(green) and hyperbolic (red) regions. (b) The optimized field and its 21 singularities. (c, d)
+Panels coloured by planarity error, cream 0\% to crimson $\ge 1\%$.}
+\label{fig:baseline}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Baseline results on the eight models that ship with PH-CPF. Panels: hexagons + other
+polygons. Planarity: maximum before $\to$ after planarization. Distance: maximum, relative to the
+bbd.}
+\label{tab:baseline}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model & Faces & Sing. & Panels & Planarity max & Dist./bbd & Time \\
+\midrule
+Metro             & 1418 & 21 & 422+14 & 4.60\,$\to$\,0.87\% & 0.0072 & 19.7\,s \\
+Intersection      & 1423 & 22 & 502+20 & 8.88\,$\to$\,0.95\% & 0.0050 & 19.6\,s \\
+Six               & 1365 &  5 & 412+4  & 5.60\,$\to$\,0.77\% & 0.0055 & 11.3\,s \\
+Vase              & 2404 &  0 & 394+0  & 2.14\,$\to$\,0.85\% & 0.0017 &  7.0\,s \\
+Sphere w.\ cones  & 1972 & 12 & 702+12 & 2.72\,$\to$\,0.86\% & 0.0029 & 11.4\,s \\
+C                 &  996 & 14 & 877+12 & 5.75\,$\to$\,0.85\% & 0.0062 & 12.4\,s \\
+\midrule
+Three holes       & 1508 & \multicolumn{5}{l}{fails at integer rounding} \\
+Car               & 1496 & \multicolumn{5}{l}{fails at integer rounding} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We ran the pipeline on all 8 meshes shipped with the official code (4 open shells, 4 closed models),
+with the official parameters (Table~\ref{tab:baseline}, Figure~\ref{fig:baseline}). On 6 of them,
+every panel is flat to within the paper's 1\% tolerance and stays within 0.7\% of the model's size
+(bbd) from the input surface, with 394 to 889 panels, in the range the paper reports. The other 2,
+closed shapes with many singularities, fail at integer rounding even after retrying with a stronger
+integrability weight, up to ten doublings. Each successful model takes 7--20\,s on an Apple M5 Pro
+laptop.
+
+\subsection{Footprint model and per-face cap}
+\label{sec:res-hook}
+
+\begin{table*}[t]
+\centering
+\caption{Size-field runs on Metro and their fit against the stock. Level: continuity doublings
+before rounding succeeded. Area: median panel area. Fit: share of panels assigned to a scrap they
+fit inside. Util.: panel area over the area of the scraps used.}
+\label{tab:runs}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Run & Level & Sing. & Panels & Area & Planarity max & Dist./bbd & Fit & Util. \\
+\midrule
+Baseline, one $\eta$ (per-face copy identical)  & 1 & 21 & 436 & 0.26\,m$^2$ & 0.87\% & 0.0072 & 100\% & 77\% \\
+$\eta_f$ ramp $1\times \to 16\times$            & 5 & 47 & 233 & 0.42\,m$^2$ & 0.64\% & 0.0076 & 100\% & 70\% \\
+$\eta_f = 4\eta$, with or without aspect $\le 2$ & fails & 41--62 & --- & --- & --- & --- & --- & --- \\
+$4\eta$, smoothed                              & 4 & 31 & 224 & 0.49\,m$^2$ & 0.80\% & 0.0095 & 100\% & 68\% \\
+$4\eta$, smoothed, aspect $\le 2$              & 8 & 29 & 261 & 0.42\,m$^2$ & 0.49\% & 0.0106 & 100\% & 72\% \\
+$\eta$ and $\delta$ both $4\times$             & 0 &  6 &  89 & 1.04\,m$^2$ & 0.65\% & 0.0193 &  20\% & 71\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/sizes}
+\caption{Metro with (a) PH-CPF's single cap and (b) a smoothed per-face cap four times larger,
+coloured by panel area. Panels grow to a median of 0.49\,m$^2$, half as many pieces, while the mesh
+stays closed and every panel is within 0.80\% of planar.}
+\label{fig:ramp}
+\end{figure}
+
+The footprint model~\eqref{eq:panelarea} fits all six finished runs with one constant: the fitted $k$
+is 0.68--0.71 on every model, and $k = 0.70$ predicts every panel count within 6\% (454 against 436
+on Metro). The cap, not the curvature, sets the panel's long axis on 65--100\% of each surface (98\%
+on Metro), so a global rescaling of the metric could only shrink panels, while a larger global cap
+stretches them (90th-percentile aspect up to 5.7 at $16\times$).
+
+Table~\ref{tab:runs} tests the per-face cap on Metro. A per-face copy of the reference cap
+reproduces the baseline run bit for bit, and a cap ramping from $1\times$ to $16\times$ across the
+model yields 233 larger panels at baseline quality. A uniform $4\times$ cap, however, fails at
+rounding at every level, with or without an aspect bound, while growing $\delta$ by the same factor
+rounds at once: neither panel size nor stretch is the problem. The cause is a rough metric. With a
+larger cap the footprints follow the per-face curvature estimate, which jumps between neighbouring
+faces; smoothing the target size (400 Laplacian steps) makes $4\times$ round, with 224 panels at
+0.80\% planarity (Figure~\ref{fig:ramp}).
+
+\subsection{Fit against the stock}
+\label{sec:res-fit}
+
+The fit test changes the picture we started from (Table~\ref{tab:runs}). At PH-CPF's own size, all
+436 Metro panels fit a scrap of their own, at 77\% utilization; a coarse inscribed-circle rule would
+have fitted only 45\%. Fit stays at 100\% for every run up to a median panel of about 0.5\,m$^2$, so
+the smoothed $4\times$ cap halves the number of pieces with every panel still fitting. At 1\,m$^2$
+($\delta$ and $\eta$ both $4\times$) only 20\% of the panels fit. The stock therefore does not
+constrain PH-CPF's default layout; it caps how large panels can grow, and so how few pieces a layout
+can use. \pending{per-curvature-region fit; other models}
+
+% =================================================================================================
+\section{Next Steps}
+\label{sec:discussion}
+
+With Fit met at moderate sizes, the experiments will compare how few pieces each method uses at
+100\% fit: the best global size against a size field driven by the stock, where large scraps go where
+the surface allows large panels, with feedback where panels miss. Two limitations are already
+visible: one number per face sets both a panel's size and its stretch, and integer rounding limits
+how fast panel size can change (Car and Three holes fail even in the baseline).
+
+% =================================================================================================
+\section{Contributions}
+\label{sec:contrib}
+
+This is a single-author project. Ning Zhang designed the project, reproduced PH-CPF on macOS,
+built the stage-by-stage viewer, the stock generator, the footprint model, the size field and the
+fit test, ran all experiments and wrote this report.
+
+\paragraph*{Use of AI tools.} As in our proposal and checkpoint, we used Claude (Anthropic) through
+Claude Code (model Claude Opus~5.5). It assisted in exploring methodology and drafting text for the
+proposal; with porting and debugging the PH-CPF pipeline and building the viewer and figures for the
+checkpoint; and since then with writing the stock generator, footprint model, size field, fit test
+and their tests, and with planning the extension, where it proposed hooking the stock into PH-CPF's
+sizing metric, which we then tested and revised to a per-face cap. For this draft, it laid out the
+document from the course template, wrote first versions of the sections from the project's
+documentation and results, produced the figures with the project's code, and checked the
+bibliography against online sources. Commits made with it carry a ``Co-Authored-By'' line. All
+numbers come from our own runs, and the author reviewed and revised every section.
+\todo{confirm this matches your use}
+
+\bibliographystyle{eg-alpha-doi}
+\bibliography{refs}
+
+\end{document}
