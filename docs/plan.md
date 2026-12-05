@@ -1,8 +1,10 @@
 # Project plan: Scrap Shells
 
 Proposed 2026-11-21. Revised 2026-11-24: a per-face cap η replaces the size factor σ (see
-[Why the cap varies per face](#why-the-cap-varies-per-face)). The final due date is not yet
-confirmed (see [Open decisions](#open-decisions)).
+[Why the cap varies per face](#why-the-cap-varies-per-face)). Updated 2026-12-05: the course
+deadlines are the presentation on 2026-12-09 and the final paper on 2026-12-10 (see
+[Timeline](#timeline)); how the plan relates to the course's optimal transport lecture is in
+[course.md](course.md).
 For where things stand, see [progress.md](progress.md). For how the baseline works, see
 [baseline.md](baseline.md).
 
@@ -31,6 +33,8 @@ If time allows:
 
 The proposal's working hypothesis is "the surface sets the footprint, the stock sets the fill". A
 footprint is the region around a point where the tangent plane stays within ε of the surface.
+(The proposal's ε is this tolerance, δ/2 in PH-CPF's terms. Below, as in PH-CPF's code, ε is the
+cap δ/η instead; the paper calls the cap κ₀ to keep the two apart.)
 
 PH-CPF already computes exactly this. Its per-face sizing metric g describes an ellipse with
 semi-axes $\sqrt{\delta/\tilde\kappa}$ along the principal directions. Over that ellipse the tangent
@@ -73,12 +77,12 @@ near 1.5–2 (item 2).
 
 | Proposal step | Planned implementation | Status |
 | --- | --- | --- |
-| **Seed:** one footprint per scrap, sized by the stock | Size field η over the surface (the per-face cap), computed by 1D optimal transport between the deposit's scrap capacities and the surface's room for panels | Footprint model done; rest to do |
-| **Grow:** regions grow toward their scrap's size | PH-CPF field and seamless parameterization with the per-face cap | Baseline done; η hook to do |
+| **Seed:** one footprint per scrap, sized by the stock | Size field η over the surface (the per-face cap), computed by 1D optimal transport between the deposit's scrap capacities and the surface's room for panels | Footprint model, target area → η and smoothing done (2026-11-24); scrap capacity and the coupling to do |
+| **Grow:** regions grow toward their scrap's size | PH-CPF field and seamless parameterization with the per-face cap | Done: per-face η hook (2026-11-24) |
 | **Intersect:** flat panels that close the shell | PH-CPF dual and planarization. Closed by construction | Done (baseline) |
-| **Match:** pair each scrap with a panel it fits | Exact fit test plus linear assignment between panels and scraps | To do |
+| **Match:** pair each scrap with a panel it fits | Exact fit test plus linear assignment between panels and scraps | Done (2026-11-24) |
 | **Check / Revise:** reseed where it fails | Feedback loop: lower η where panels fit no scrap | To do |
-| **Cut:** trim each panel from its scrap | Place each panel in its scrap; export the cut outlines | To do |
+| **Cut:** trim each panel from its scrap | Place each panel in its scrap; export the cut outlines | Placement done (from the fit test); export to do |
 
 ### Why this instead of the proposal's pipeline
 
@@ -87,10 +91,14 @@ tangent plane intersection (Zimmer et al. 2012) to close the shell. We change co
 
 1. **It builds on the baseline.** The proposal's pipeline would be a second, separate system that
    uses none of the PH-CPF reproduction.
-2. **"No gaps" comes for free.** The hexagonal dual of the isoline triangle mesh is a closed polygon
-   mesh. The proposal named coverage as its main risk; this route removes it.
+2. **"No gaps" comes for free.** The hexagonal dual of the isoline triangle mesh is a polygon mesh
+   with no holes inside. The proposal named coverage as its main risk; this route removes it. One
+   caveat: the dual drops a band along the boundary of an open shell, so on the finished open models
+   the panels cover 75–85% of the surface (99% on Sphere with cones; `python -m sizing.footprint`,
+   column "covered").
 3. **Optimal transport keeps its role.** The size field is a 1D transport problem, and Match is a
-   linear assignment, a discrete transport problem.
+   linear assignment, a discrete transport problem ([course.md](course.md) relates both to the
+   lecture).
 4. **It fits the remaining time.** A full pipeline run takes 7–20 s, so a fit-and-resize loop costs
    minutes.
 
@@ -147,8 +155,8 @@ PH-CPF on macOS, 6 of 8 models at 1% planarity, web viewer. See [progress.md](pr
    - **Smooth the target, not just η** (done 2026-11-24, `smooth_eta`). Smooth the log target size
      with Laplacian steps over the face adjacency, then convert. Because the conversion matches each
      face's panel area to its target, a smooth target gives a smooth metric even where the curvature
-     estimate jumps from face to face. Metro's faces are small next to its panels (about 0.3 m
-     against a 0.68 m panel radius), so it takes many steps: 400 bring the median log-size jump
+     estimate jumps from face to face. Metro's faces are small next to its panels (face centroids
+     about 0.27 m apart, against a median panel enclosing radius of 0.39 m), so it takes many steps: 400 bring the median log-size jump
      across an edge from 0.027 to 0.007, below the baseline's 0.008, at about the same panel count.
      A hard limit on the jump per edge, as first planned, backfires: the few faces where the
      curvature allows only small panels pull the whole field down in cones around them (620–950
@@ -181,7 +189,7 @@ PH-CPF on macOS, 6 of 8 models at 1% planarity, web viewer. See [progress.md](pr
 
    - **The hook is exact.** Per-face η equal to the baseline's reproduces the baseline run bit for
      bit, and on every run MATLAB's sizing ellipses match [sizing/footprint.py](../sizing/footprint.py)
-     to within 5 × 10⁻⁶.
+     to within 1 × 10⁻⁵ (relative).
    - **A larger η breaks rounding on Metro, varying or not.** A constant 4× never rounds; the ramp
      rounds only after five doublings of the continuity weight. Both carry more than twice the
      baseline's singularities.
@@ -229,7 +237,7 @@ PH-CPF on macOS, 6 of 8 models at 1% planarity, web viewer. See [progress.md](pr
    | --- | ---: | ---: | ---: | ---: | ---: | ---: |
    | Baseline (η 0.2%) | 436 | 0.26 m² | 100% | 77% | 2579 | 45% |
    | η 1× to 16× | 233 | 0.42 m² | 100% | 70% | 3914 | 26% |
-   | η 4×, smoothed, aspect ≤ 2 | 261 | 0.43 m² | 100% | 72% | 3146 | 15% |
+   | η 4×, smoothed, aspect ≤ 2 | 261 | 0.42 m² | 100% | 72% | 3146 | 15% |
    | η 4×, smoothed | 224 | 0.49 m² | 100% | 68% | 2383 | 17% |
    | δ and η 4× | 89 | 1.04 m² | 20% | 71% | 44 | 0% |
 
@@ -252,7 +260,7 @@ PH-CPF on macOS, 6 of 8 models at 1% planarity, web viewer. See [progress.md](pr
 | --- | --- |
 | Models | metro, intersection (architectural shells), vase, sphere2con; six and c if time allows |
 | Stock | The one deposit (4000 scraps in meters), with every model at a 15 m span. Optional ablation: a deposit with a different size spread |
-| Method A | Plain PH-CPF with one global size. Sweep η and keep the best fit rate, then run the same assignment |
+| Method A | Plain PH-CPF with one global size. Sweep η and keep the largest η (fewest panels) at which every panel still fits, then run the same assignment |
 | Method B | Stock-driven sizing, one pass, then assignment |
 | Method C | Stock-driven sizing with the feedback loop |
 
@@ -265,9 +273,11 @@ PH-CPF on macOS, 6 of 8 models at 1% planarity, web viewer. See [progress.md](pr
 | Least waste | Utilization = total panel area ÷ total area of the scraps used |
 | Cost | Runtime; number of feedback iterations |
 
-**Expected headline:** A against C. One global size either wastes the big scraps or leaves panels
-that fit nowhere. Stock-driven sizing should fit more panels with less waste, at the same planarity
-and distance.
+**Expected headline:** A against C. Plain PH-CPF already fits every panel on Metro at its own size
+(Phase 2, item 6), so the comparison is not the fit rate at one size. It is how few pieces each
+method reaches while every panel still fits, and at what utilization. One global size must stay small
+enough for the hardest region, so it wastes the big scraps elsewhere; stock-driven sizing should
+reach fewer pieces at the same planarity and distance.
 
 ### Phase 4: write-up
 
@@ -278,16 +288,20 @@ and distance.
 
 ## Timeline
 
-Assumes about three weeks; adjust once the due date is confirmed.
+Planned on 2026-11-21 for about three weeks. The deadlines are now known (course project
+instructions): presentation, a 5–7 minute talk, on 2026-12-09, and the final paper, 6–10 pages, on
+2026-12-10 at 8 pm. As of 2026-12-05, weeks 1 and 2 are done except the feedback loop and viewer
+stage 9; scrap capacity and the coupling are still open as well.
 
 | Week | Dates | Work |
 | --- | --- | --- |
 | 1 | Nov 21 – Nov 27 (Thanksgiving Nov 26) | Phase 1: stock generator, size field, η hook, sanity checks |
 | 2 | Nov 28 – Dec 4 | Phase 2: fit test, assignment, feedback loop, viewer stage 9 |
-| 3 | Dec 5 – Dec 11 | Phase 3 experiments; Phase 4 report and presentation |
+| 3 | Dec 5 – Dec 10 | Phase 3 experiments; Phase 4: presentation Dec 9, final paper Dec 10 |
 
-The work splits cleanly between two people: Python (stock, size field, fit test, assignment: items
-1, 2, 5 and 6) and MATLAB (η hook, sanity checks, feedback driver: items 3, 4 and 7).
+The work splits into Python (stock, size field, fit test, assignment: items 1, 2, 5 and 6) and
+MATLAB (η hook, sanity checks, feedback driver: items 3, 4 and 7). The project is single-author
+(Ning Zhang).
 
 ## Risks
 
@@ -314,7 +328,6 @@ The work splits cleanly between two people: Python (stock, size field, fit test,
 
 ## Open decisions
 
-- Final due date and presentation date.
 - Stock source: synthetic only, or also a real inventory (for example, measured or photographed
   offcuts)?
 - Cutting margin: the kerf to add around each panel before the fit test.

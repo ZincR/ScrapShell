@@ -2,8 +2,10 @@
 
 The baseline turns a triangle mesh of a target surface into a mesh of planar hexagonal panels that
 stays close to the surface. It reproduces PH-CPF, *Planar Hexagonal Meshing using Coordinate Power
-Fields* (Pluta, Edelstein, Vaxman, Ben-Chen, ACM TOG 40(4), 2021). The official MATLAB code runs
-unmodified up to integer rounding, and our own code replaces the Windows-only executables after it.
+Fields* (Pluta, Edelstein, Vaxman, Ben-Chen, ACM TOG 40(4), 2021). The official MATLAB code runs up
+to integer rounding, unmodified apart from the small edits in
+[PATCHES.md](../third_party/PH-CPF/PATCHES.md) (a per-face η for the extension among them), and our
+own code replaces the Windows-only executables after it.
 
 This document explains how the system works, stage by stage, and where each piece lives. Setup and
 run commands are in the [README](../README.md#setup-macos-apple-silicon). Current results are in
@@ -106,13 +108,13 @@ see [plan.md](plan.md#key-observation-the-footprint-is-the-sizing-metric).
 a complex number z: the edge expressed in lattice coordinates.
 
 **Energies.** Levenberg–Marquardt (`lsqnonlin`) minimizes a weighted sum of least-squares terms
-([CPF.m:649](../third_party/PH-CPF/code/CPF.m#L649) and after):
+([CPF.m:654](../third_party/PH-CPF/code/CPF.m#L654) and after):
 
 | Term | Weight | What it asks for |
 | --- | --- | --- |
 | Smoothness | `lsm` | U and V vary smoothly between neighbouring faces (supplement Eq. 19) |
 | Continuity | `lc` | On each interior edge, both faces agree on the edge's lattice coordinates z, compared through their n-th powers. Raising to the n-th power removes the 60° ambiguity, hence "power field". This is the integrability condition |
-| Sizing | `lsi` | $U^\top g U = V^\top g V = 1$: the lattice fills the footprint ellipse ([CPF.m:901](../third_party/PH-CPF/code/CPF.m#L901)) |
+| Sizing | `lsi` | $U^\top g U = V^\top g V = 1$: the lattice fills the footprint ellipse ([CPF.m:906](../third_party/PH-CPF/code/CPF.m#L906)) |
 | Conjugacy | `lcj` | $U^\top S V = 0$ for the shape operator S: the condition that makes the dual hexagons planarizable |
 | Orthogonality | `lo` | U · V = 0 |
 | Alignment | `la` | U follows the guiding field and the boundary |
@@ -152,7 +154,7 @@ official pipeline.
 `phcpf_mesher mesh` takes the rounded solution and runs Directional's isoline mesher. In every
 triangle it intersects the integer isolines of the three independent coordinate functions, using
 exact rational arithmetic (GMP). It then stitches the pieces across the cuts into one mesh. On the
-closed models every face is a triangle. On the open shells, 7–9% of faces are quads (and the odd
+closed models every face is a triangle. On the open shells, 6–9% of faces are quads (and the odd
 pentagon): triangles clipped by the surface boundary.
 
 Two safeguards:
@@ -215,6 +217,11 @@ Computed by [matlab/metrics_phcpf.m](../matlab/metrics_phcpf.m) and
 | --- | --- |
 | [matlab/run_phcpf.m](../matlab/run_phcpf.m) | Driver: runs stages 1–8 and exports everything for the viewer |
 | [matlab/run_with_retries.m](../matlab/run_with_retries.m) | Continuation: reruns with `iter_opt` = 1..10 until stage 8 is reached |
+| [matlab/run_eta_checks.m](../matlab/run_eta_checks.m) | The extension's sizing checks on Metro: variant runs with a per-face η ([plan.md](plan.md), Phase 1, item 4) |
+| [matlab/startup_phcpf.m](../matlab/startup_phcpf.m), [matlab/model_catalog.m](../matlab/model_catalog.m) | MATLAB path setup; the eight example models and their labels |
+| [matlab/write_cpf_matching.m](../matlab/write_cpf_matching.m), [matlab/read_triplets.m](../matlab/read_triplets.m), [matlab/read_poly_off.m](../matlab/read_poly_off.m), [matlab/write_poly_off.m](../matlab/write_poly_off.m) | File exchange with `phcpf_mesher`: matching and singularities out, sparse matrices and polygon meshes in and out |
+| [matlab/write_json.m](../matlab/write_json.m), [matlab/json_array.m](../matlab/json_array.m), [matlab/write_manifest.m](../matlab/write_manifest.m) | Viewer export: JSON, packed numeric arrays, and the manifest |
+| [matlab/fast_sparse.m](../matlab/fast_sparse.m) | Stands in for the official Windows-only MEX file; forwards to `sparse` |
 | [matlab/barrier_rounding.m](../matlab/barrier_rounding.m) | Loads the exported Poisson system and runs the official `BarrierPoissonSolve.m` |
 | [matlab/dualize_bary.m](../matlab/dualize_bary.m) | Stage 7 |
 | [matlab/planarize_hex.m](../matlab/planarize_hex.m) | Stage 8 |
@@ -228,7 +235,8 @@ Computed by [matlab/metrics_phcpf.m](../matlab/metrics_phcpf.m) and
 
 ### Intermediate files
 
-Each run writes to `results/<id>/` (git-ignored):
+Each run writes to `results/<id>/` (git-ignored). A variant run written with `run_phcpf`'s `'out'`
+option goes to `results/<out>/`, but the files inside keep the model's id as their prefix:
 
 | File | Contents |
 | --- | --- |
@@ -246,7 +254,8 @@ Logs go to `results/<id>.log`.
 
 `web/data/<id>.json` holds the geometry of every stage, including up to 36 animation frames each for
 the field optimization and the planarization passes. `web/data/<id>.meta.json` holds the metrics and,
-for a failed run, the error and the last stage reached. `web/data/manifest.json` lists the models.
+for a failed run, the error and the last stage reached. `web/data/manifest.json` lists the models,
+then any variant runs (sorted by id; each names its model in `model`).
 
 ## Viewer
 
@@ -261,8 +270,8 @@ headless screenshots with `scripts/snap.sh OUTDIR "metro:4 metro:8"`.
 The [README](../README.md#differences-from-the-official-implementation) and
 [PATCHES.md](../third_party/PH-CPF/PATCHES.md) have the full list. In short:
 
-- **Unchanged official code:** curvature, guiding field, sizing, the field energies and their
-  solve, matching and singularities, and `BarrierPoissonSolve.m`, all with the `runme.m` parameters.
+- **Unchanged official code:** curvature, guiding field, sizing (apart from the per-face η), the
+  field energies and their solve, matching and singularities, and `BarrierPoissonSolve.m`, all with the `runme.m` parameters.
   Known discrepancies between the code and the paper (sizing constant, an injectivity typo, Eq. 16
   and 27) are kept as-is for fidelity.
 - **Replaced executables:** MeshCutter and Parametrization → `phcpf_mesher setup` (current

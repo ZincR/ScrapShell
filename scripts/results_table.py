@@ -9,6 +9,8 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "web" / "data" / "manifest.json").read_text())
 models = manifest["models"] if isinstance(manifest["models"], list) else [manifest["models"]]
+# variant runs (run_phcpf's 'out' option, e.g. the sizing checks) name their model in "model"
+models = [m for m in models if m.get("model", m["id"]) == m["id"]]
 
 
 def f(x, fmt):

@@ -1,7 +1,7 @@
 """Per-face eta for PH-CPF runs: matlab/run_phcpf.m reads a text file with one value per face.
 
     python -m sizing.eta metro --eta 0.008 --max-aspect 2 --out results/metro_eta_4x_a2.txt
-    python -m sizing.eta metro --eta 0.008 --smooth 200 --out results/metro_eta_4x_smooth.txt
+    python -m sizing.eta metro --eta 0.008 --smooth 400 --out results/metro_eta_4x_smooth.txt
 
 On a face the footprint's aspect is ((k_big^2 + eps^2) / (k_small^2 + eps^2))^(1/4), with
 eps = delta / eta: it falls as eps grows. A larger eta therefore stretches footprints, and the

@@ -31,7 +31,7 @@ our modifications below are shared under the same license.
   current Directional keeps separate from the seam translations.
 
 ## Known upstream discrepancies (left as-is for fidelity)
-- `CPF.injectivity` (CPF.m L1066): `gv2` uses `V2(1,:)` where `U2(1,:)` is expected; only matters
+- `CPF.injectivity` (CPF.m L1071): `gv2` uses `V2(1,:)` where `U2(1,:)` is expected; only matters
   when the LICO barrier is active.
 - Sizing: `set_param` uses gamma^2 = delta (no factor 2, no 2*pi in epsilon), whereas the paper's
   Eq. 25 has gamma^2 = 2*delta and epsilon = 2*pi*delta/eta.

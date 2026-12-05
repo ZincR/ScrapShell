@@ -36,7 +36,7 @@ python -m stock.place                 # each model's physical size at the 15 m s
 python -m stock.place --span 20
 python -m stock.plot                  # figures and the fit preview, in results/stock/
 python -m stock.plot --out docs/figures/stock          # how the figures in this doc were made
-python -m pytest                      # 130 tests in tests/ (about 10 s)
+python -m pytest                      # all 191 tests in tests/, 130 of them for stock/ (about 11 s)
 ```
 
 `stock.generate` also takes `--n-scraps N`. `stock.plot` also takes `--deposit FILE`,
@@ -169,8 +169,9 @@ to loose:
    inside the scrap at one of 36 rotations.
 3. **Area:** the scrap's area is at least the panel's. Necessary, so an upper bound.
 
-Each test implies the next. The exact fit test (Phase 2, item 5) will also slide the panel, and
-possibly flip it, so its result will lie between the incenter and area numbers.
+Each test implies the next. The exact fit test ([matching/fit.py](../matching/fit.py), Phase 2,
+item 5) slides the panel anywhere inside the scrap at the same 36 rotations, without flipping it, so
+its result lies between the incenter and area numbers.
 
 | Model | Circle | Incenter | Area | Incenter, by family: remnant / shard / blob / board |
 | --- | ---: | ---: | ---: | --- |
@@ -187,21 +188,27 @@ Each number is the median over the sampled panels of the share of all 4000 scrap
 
 What this means:
 
-- **The stock will shape the layout.** On Metro, about 300 scraps can hold a baseline-size panel,
-  for 436 panels; stock-driven sizing has to make many of Metro's panels smaller. Intersection and
-  Six have over 1400 suitable scraps each and need little change.
-- **Compact families fit best.** Blobs (29% on average) and shards (23%) hold hexagonal panels far
-  more often than remnants (17%) and boards (12%). A 2:1 board holds a hexagon only as wide as its
-  short side.
+- **The preview is far too pessimistic about Metro.** By the incenter test only about 300 scraps
+  hold a typical Metro panel, for 436 panels. The exact fit test, which also slides the panel, places
+  every one of the 436 in a scrap of its own, and 2579 scraps hold some Metro panel
+  ([plan.md](plan.md), Phase 2, item 6). Fit binds only once panels grow to about twice the
+  baseline's area.
+- **In the preview, compact families fit best.** Blobs (29% on average) and shards (23%) hold
+  hexagonal panels far more often than remnants (17%) and boards (12%). A 2:1 board holds a hexagon
+  only as wide as its short side when the panel sits on its incenter. With sliding, the ranking does
+  not carry over: the exact assignment on Metro uses 192 boards, 107 shards, 96 blobs and 41
+  remnants.
 - **The circle test is too pessimistic.** The incenter test, itself a lower bound, already passes
   1.6–3.4× as many scraps. Sizing panels by scrap inradius alone would waste much of the stock, so
-  the size field measures each scrap's capacity by sliding and turning the panel instead
-  ([plan.md](plan.md), Phase 1, item 2).
+  the planned size field measures each scrap's capacity by sliding and turning the panel instead
+  ([plan.md](plan.md), Phase 1, item 2; not implemented yet).
 
 **Decision (2026-11-22): keep the 0.5 m median.** Fitting panels to the stock is the point of the
 extension, so the stock should be a real constraint. Raising the median to about 0.7 m, or shrinking
 the span to about 10 m, would let most scraps hold a baseline panel and leave little for the size
-field to do. We revisit this once the exact fit test exists.
+field to do. The exact fit test (2026-11-24) bears this out: every baseline panel fits, and the
+stock starts to limit panels only at about twice the baseline's area, so it decides how far panels
+can grow.
 
 ## File format
 

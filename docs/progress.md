@@ -1,9 +1,11 @@
 # Progress
 
-Status of the Scrap Shells project (6.8410 Shape Analysis). Last updated 2026-11-24.
+Status of the Scrap Shells project (6.8410 Shape Analysis). Last updated 2026-12-05.
 
 For how the baseline works, see [baseline.md](baseline.md). For the stock of offcuts, see
-[stock.md](stock.md). For what comes next, see [plan.md](plan.md).
+[stock.md](stock.md); for the sizing and matching code, [sizing_matching.md](sizing_matching.md).
+For what comes next, see [plan.md](plan.md); for how the project relates to the course, and its
+optimal transport lecture in particular, [course.md](course.md).
 
 ## At a glance
 
@@ -15,7 +17,9 @@ For how the baseline works, see [baseline.md](baseline.md). For the stock of off
 | Checkpoint report | Done (Nov 2026) | Not in the repo |
 | Extension: stock generator | Done (2026-11-22) | [stock.md](stock.md), [stock/](../stock/) |
 | Extension: stock-driven panel layout | In progress: footprint model, per-face η hook, smoothed size field, fit test and assignment done (2026-11-24) | [plan.md](plan.md), [sizing/](../sizing/), [matching/](../matching/) |
-| Final report and presentation | Not started | |
+| First draft of the paper | Done (2026-11-24) | [paper/](../paper/) (not committed yet) |
+| Presentation (5–7 min talk) | Due 2026-12-09 | |
+| Final paper (6–10 pages) | Due 2026-12-10, 8 pm | [paper/](../paper/) |
 
 ## What works
 
@@ -76,6 +80,14 @@ These are the changes we needed beyond replacing the executables. Details are in
 - The comment at the top of [scripts/run_all.sh](../scripts/run_all.sh) says failed models are retried
   with `iter_opt` 1..3; [matlab/run_with_retries.m](../matlab/run_with_retries.m) actually goes to 10.
 - `results/smoke/` holds debugging runs from the port. It is git-ignored and can be deleted.
+- `results/` is git-ignored, so a fresh clone lacks the matching results behind every fit-rate and
+  utilization number (`results/matching/<run>.json`), the per-face η files the sizing checks read
+  (`results/metro_eta_*.txt`) and the stock figures. Regenerate them with the commands in
+  [sizing_matching.md](sizing_matching.md#reproducing-the-results); the paper's figures need
+  `python -m matching.assign metro_eta_4x_smooth` first.
+- On the open shells the hexagonal dual leaves a band along the boundary uncovered: panels cover
+  75–85% of the surface (99% on Sphere with cones). "No gaps" holds inside the shell, not up to its
+  edge.
 
 ## Extension so far
 
@@ -122,7 +134,7 @@ assignment (one panel per scrap, most panels first, then least waste). On Metro:
 | --- | ---: | ---: | ---: | ---: |
 | Baseline | 436 | 0.26 m² | 100% | 77% |
 | η 1× to 16× | 233 | 0.42 m² | 100% | 70% |
-| η 4×, smoothed, aspect ≤ 2 | 261 | 0.43 m² | 100% | 72% |
+| η 4×, smoothed, aspect ≤ 2 | 261 | 0.42 m² | 100% | 72% |
 | η 4×, smoothed | 224 | 0.49 m² | 100% | 68% |
 | δ and η 4× | 89 | 1.04 m² | 20% | 71% |
 
@@ -145,12 +157,13 @@ stage. [plan.md](plan.md) lays out the work.
   changes along the way: one deposit for all models instead of one per model, equal family
   shares, and absolute sizes instead of sizes relative to each model.
 - **2026-11-22** Stock figures and fit preview (`560dab6`): 7–38% of scraps hold a typical
-  baseline panel. Decision: keep the 0.5 m median size. [stock.md](stock.md) added.
-- **2026-11-24** Size field, step 1: the footprint model (`sizing/footprint.py`), with one panel
+  baseline panel. Decision: keep the 0.5 m median size. [stock.md](stock.md) added (`7ce0e35`,
+  committed 2026-11-23).
+- **2026-11-24** Size field, step 1 (`2b9d807`): the footprint model (`sizing/footprint.py`), with one panel
   constant fitted on the baseline. Decision: a per-face η replaces the size factor σ, because η caps
   the panel size on most of every surface and raising it for all faces stretches panels;
   [plan.md](plan.md) revised.
-- **2026-11-24** Size field, step 2: per-face η in PH-CPF (`CPF.set_param`, `SHAPEOP.curvature_sizing`;
+- **2026-11-24** Size field, step 2 (`1bcbfb0`, with the next entry): per-face η in PH-CPF (`CPF.set_param`, `SHAPEOP.curvature_sizing`;
   see `third_party/PH-CPF/PATCHES.md`), variant runs in `run_phcpf.m`, and five Metro runs
   (`matlab/run_eta_checks.m`, viewer group "Sizing checks"). The per-face baseline reproduces the
   baseline exactly; 4× η fails rounding with or without an aspect cap; the 1×–16× ramp and δ+η 4×
@@ -160,3 +173,13 @@ stage. [plan.md](plan.md) lays out the work.
   with the aspect cap (261 panels, 0.49%); a rough metric was what broke rounding. Exact fit test and
   assignment (`matching/`): every baseline Metro panel fits a scrap (77% utilization), as do the
   panels of every run up to a 0.5 m² median; at 1 m² only 20% fit.
+- **2026-11-24** First draft of the paper submitted ([paper/](../paper/), 6 pages in the course
+  template).
+- **2026-12-05** Deadlines confirmed from the course project instructions: presentation 2026-12-09,
+  final paper 2026-12-10. Docs brought up to date with the code; [course.md](course.md) relates the
+  project to the course's optimal transport lecture, with two new measurements
+  (`scripts/course_checks.py`): by area alone the deposit could reach 99.8–99.9% utilization on
+  the four Metro runs where every panel fits, against 68–77% with the exact fit test, so the waste
+  comes from scrap shape; and
+  400 smoothing steps reach 3.1 m on Metro but 2.3 m on Intersection and Vase.
+  [sizing_matching.md](sizing_matching.md) documents the sizing and matching code.

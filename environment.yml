@@ -1,4 +1,5 @@
-# Conda environment for the native build (tools/phcpf_mesher) and the Python tools (stock/, tests/).
+# Conda environment for the native build (tools/phcpf_mesher) and the Python tools (stock/, sizing/,
+# matching/, scripts/, paper/make_*.py, tests/).
 #   new:      conda env create -f environment.yml
 #   existing: conda env update -n scrapshell -f environment.yml
 name: scrapshell
